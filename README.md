@@ -1,4 +1,6 @@
-# GyverLamp2 for Home Assistant — v0.2.0 (beta)
+# GyverLamp2 for Home Assistant — v0.2.1 (beta)
+
+![GyverLamp2](custom_components/gyverlamp2/brand/icon.png)
 
 Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. The original 0.1.0 was verified on a real lamp; this update has not yet been run on Home Assistant or ESP8266 hardware.
 
@@ -17,11 +19,13 @@ Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible
 
 Stock mode remains the default. In Slave mode the lamp must already have the Slave role in the original app; the integration does not change it. The original firmware only applies the standalone brightness command to slaves. Brightness is the global setting, not a measured LED output; per-preset brightness, power limiting and sensor modes may affect output. Stock power/brightness are optimistic and are not synchronized after physical button/app changes. Do not select Extended until the optional firmware patch is installed and tested.
 
-## Installation through HACS
+## Installation through Marketplace / HACS
 
 1. Back up Home Assistant. For manual upgrades, also save the old `custom_components/gyverlamp2` directory.
-2. In HACS, open the three-dot menu → Custom repositories. Add `https://github.com/Milsfear/GyverLamp2-HA` as **Integration** after the repository is created and populated.
-3. Search for GyverLamp2, select Download (default branch `main` if there is no release), then restart HA Core. HACS installs under `custom_components/gyverlamp2`. Existing v0.1.0 entries can be retained; the domain and existing entity unique IDs are unchanged.
+2. **HA 2026.11 and newer:** Settings → Marketplace → Add from link. Connect GitHub if prompted and enter `https://github.com/Milsfear/GyverLamp2-HA`. Open the repository and install it. **Older HA:** in HACS, open the three-dot menu → Custom repositories, add the same URL with category **Integration**, and download the default branch `main` if no release exists.
+3. Do not add this repository under Settings → Apps (Add-on Store). This is an integration, not an app; that screen rejects it as `not a valid app repository`. Restart HA Core if prompted. Both Marketplace and HACS install under `custom_components/gyverlamp2`. Existing v0.1.0 entries can be retained; the domain and existing entity unique IDs are unchanged.
+
+   Local brand icons are included in `custom_components/gyverlamp2/brand/` and are supported by HA 2026.3 and newer. Earlier HA versions can use the integration but may not show its brand icon; a custom repository may also lack its icon in the store catalog before installation.
 4. For a new installation: Settings → Devices & services → Add integration → GyverLamp2. Specify the actual lamp IPv4, port (61197 for the original key GL, group 1) and enable heartbeat monitoring. Lamp and HA must share a LAN with UDP broadcasts.
 5. For existing entries: Settings → Devices & services → GyverLamp2 → Configure. Set the actual preset count, optional labels (one line per preset, in app order), and protocol mode. Options reload the integration. A count of 0 hides the preset selector in stock/slave modes; extended mode discovers the count.
 
