@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect GyverLamp2",
+        "data": {
+          "name": "Name",
+          "host": "Lamp IPv4 address",
+          "port": "UDP port",
+          "monitor_heartbeat": "Monitor heartbeat",
+          "preset_count": "Number of configured presets (0 = no selector)"
+        },
+        "data_description": {
+          "monitor_heartbeat": "Listen for GL_ONL broadcasts. Disable only if LAN broadcasts are unavailable.",
+          "preset_count": "Enter the actual count in the app, not the number of built-in effects."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Invalid unicast IPv4 address.",
+      "cannot_connect": "No heartbeat received. Check address, port and network."
+    },
+    "abort": {
+      "already_configured": "Lamp already configured."
+    }
+  },
+  "entity": {
+    "button": {
+      "next": {
+        "name": "Next preset"
+      },
+      "previous": {
+        "name": "Previous preset"
+      }
+    },
+    "sensor": {
+      "current_preset": {
+        "name": "Current preset"
+      }
+    },
+    "select": {
+      "preset": {
+        "name": "Preset"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Connectivity"
+      }
+    }
+  }
+}

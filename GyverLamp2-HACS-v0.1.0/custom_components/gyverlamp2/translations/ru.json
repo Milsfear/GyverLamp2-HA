@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение GyverLamp2",
+        "data": {
+          "name": "Имя",
+          "host": "IPv4-адрес лампы",
+          "port": "UDP-порт",
+          "monitor_heartbeat": "Контроль доступности по UDP",
+          "preset_count": "Количество настроенных пресетов (0 = без выбора)"
+        },
+        "data_description": {
+          "monitor_heartbeat": "Получать широковещательные сообщения GL_ONL. Отключайте только при проблемах с их доставкой.",
+          "preset_count": "Укажите количество пресетов в приложении, а не количество всех встроенных эффектов."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Некорректный IPv4-адрес.",
+      "cannot_connect": "Нет GL_ONL. Проверьте адрес, порт и локальную сеть."
+    },
+    "abort": {
+      "already_configured": "Лампа уже добавлена."
+    }
+  },
+  "entity": {
+    "button": {
+      "next": {
+        "name": "Следующий пресет"
+      },
+      "previous": {
+        "name": "Предыдущий пресет"
+      }
+    },
+    "sensor": {
+      "current_preset": {
+        "name": "Текущий пресет"
+      }
+    },
+    "select": {
+      "preset": {
+        "name": "Пресет"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Доступность"
+      }
+    }
+  }
+}

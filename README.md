@@ -1,0 +1,80 @@
+# GyverLamp2 for Home Assistant — v0.2.0 (beta)
+
+Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. The original 0.1.0 was verified on a real lamp; this update has not yet been run on Home Assistant or ESP8266 hardware.
+
+## Features and protocol modes
+
+| Feature | Stock | Slave brightness | Extended firmware |
+|---|---|---|---|
+| On/off, next/previous | Yes | Yes | Yes |
+| Preset and connectivity telemetry | Yes | Yes | Yes |
+| Named preset selection | Manual count | Manual count | Automatic count |
+| Brightness | No | Optimistic | Reported global setting |
+| Actual logical power and app/button synchronization | No | No | Yes |
+| Effect speed, scale, hue | No | No | Yes |
+| Automatic rotation switch | No | No | Yes |
+| Weather temperature and scrolling text | No | No | Yes |
+
+Stock mode remains the default. In Slave mode the lamp must already have the Slave role in the original app; the integration does not change it. The original firmware only applies the standalone brightness command to slaves. Brightness is the global setting, not a measured LED output; per-preset brightness, power limiting and sensor modes may affect output. Stock power/brightness are optimistic and are not synchronized after physical button/app changes. Do not select Extended until the optional firmware patch is installed and tested.
+
+## Installation through HACS
+
+1. Back up Home Assistant. For manual upgrades, also save the old `custom_components/gyverlamp2` directory.
+2. In HACS, open the three-dot menu → Custom repositories. Add `https://github.com/Milsfear/GyverLamp2-HA` as **Integration** after the repository is created and populated.
+3. Search for GyverLamp2, select Download (default branch `main` if there is no release), then restart HA Core. HACS installs under `custom_components/gyverlamp2`. Existing v0.1.0 entries can be retained; the domain and existing entity unique IDs are unchanged.
+4. For a new installation: Settings → Devices & services → Add integration → GyverLamp2. Specify the actual lamp IPv4, port (61197 for the original key GL, group 1) and enable heartbeat monitoring. Lamp and HA must share a LAN with UDP broadcasts.
+5. For existing entries: Settings → Devices & services → GyverLamp2 → Configure. Set the actual preset count, optional labels (one line per preset, in app order), and protocol mode. Options reload the integration. A count of 0 hides the preset selector in stock/slave modes; extended mode discovers the count.
+
+Alternatively copy **only** `custom_components/gyverlamp2/` from this repository into `/config/custom_components/` and restart HA. Do not copy the firmware, tests or repository metadata into the HA configuration directory. No YAML setup is needed.
+
+## Optional extended firmware (experimental)
+
+Keep the original sketch, settings and a working firmware backup. The extension modifies a **copy** of the original v0.23b Arduino project, not the Home Assistant directory. It preserves the original application protocol and adds a separate LAN-only UDP namespace. The original firmware has no standalone safe speed/scale/hue command or state telemetry; its full configuration packets are not used by this integration, to avoid overwriting the lamp configuration. The original weather effect is an empty case; the extension supplies a temperature display.
+
+1. Copy your working Arduino sketch directory (including all tabs and libraries) into a separate parent directory, keeping the sketch folder name `GyverLamp2`.
+2. From the repository root, run `python firmware/apply_patch.py "D:\path\GyverLamp2"` (Windows may use `py` instead of `python`). The script checks the version and anchors before modifying anything and saves a sibling backup. It inserts a separate extension tab and three hooks, including weather and text rendering. It does not change your pins, LED count, sensor definitions or firmware EEPROM layout.
+3. Compile the patched sketch in Arduino IDE before uploading. Keep your known-working board/core/library settings and current limit. The extension has not been compiled with ESP8266 Arduino core in this environment. If compiling fails, do not flash; restore the original sketch. To preserve settings, do not select All Flash Contents for this upgrade (same firmware data layout).
+4. After flashing, test the original app and touch button first. Then set the HA integration's protocol mode to Extended with heartbeat monitoring enabled. Extended entities become available only after valid extension telemetry is received. If it is not received, revert to Stock and restore the original firmware if necessary.
+
+Extended mode reports logical power, including active dawn, and global brightness plus active preset values. Speed, scale and hue are 0–255 settings of the active preset; they only affect modes that use those parameters. Hue is not a universal RGB override. Weather displays integer temperature in Celsius in effect 11. Temperature is volatile and must be resent after reboot; no weather service is contacted by the lamp. The text control accepts 1–48 ASCII letters/digits and punctuation (` .:+!?/_-`), displayed uppercase once when the matrix is on, then returns to the original effect. It does not support Cyrillic, emoji or Unicode. The message field is the last command, not display confirmation.
+
+Example HA automation for temperature (replace the entity IDs with those from your installation; choose a preset that uses the Weather effect). Use a weather entity that reports Celsius:
+
+```yaml
+alias: GyverLamp2 weather temperature
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: binary_sensor.gyverlamp2_connectivity
+    to: "on"
+conditions:
+  - condition: template
+    value_template: >-
+      {{ is_number(state_attr('weather.forecast_home_assistant', 'temperature'))
+         and state_attr('weather.forecast_home_assistant', 'temperature_unit') == '°C'
+         and -80 <= (state_attr('weather.forecast_home_assistant', 'temperature') | float) <= 80
+         and states('number.gyverlamp2_weather_temperature') != 'unavailable' }}
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.gyverlamp2_weather_temperature
+    data:
+      value: "{{ state_attr('weather.forecast_home_assistant', 'temperature') | float | round(0) | int }}"
+mode: single
+```
+
+## Protocol notes and limitations
+
+- Heartbeat `GL_ONL0` means preset 1. It is not proof of illumination. Offline timeout: 15 seconds. Stock command rate is limited to one every 650 ms. UDP delivery is not guaranteed. Stock next/previous requires the lamp to be on; preset selection uses verified sequential moves and needs the actual preset count and disabled auto-rotation. Direct original preset command is intentionally avoided because of its interaction with clock fallback. Stock power commands may cancel active timers instead of changing power.
+- Optional extension reports `GL_HA,1,power,preset,count,brightness,speed,scale,hue,rotation,temp` (one-based preset; 999 means missing temperature). Commands use `GL_HAC,<field>,<value>`. The original firmware ignores this namespace. Source IP filtering is not authentication. Do not expose UDP externally; keep the lamp on a trusted LAN.
+- Do not use the stock slave brightness mode if the lamp is a Master. An actual Master in the same group may override settings. The stock brightness command has no feedback.
+- No MQTT, no full weather forecast, no RGB picker, no automatic acquisition of app preset labels. Names are user-maintained. No automatic firmware flashing or OTA from this integration.
+
+## Development and testing
+
+`python -m unittest discover -s tests -v` — protocol, UDP loopback and patch-anchor tests using synthetic sketch fragments. Python syntax checked. Optional firmware must still be compiled and tested on ESP8266. HA integration must still be tested in a live HA instance.
+
+Upstream: https://github.com/AlexGyver/GyverLamp2 (firmware/GyverLamp2: parsing.ino, 0_func.ino, effects.ino, presetManager.ino, data.h). This repository only includes the independently written Home Assistant integration and optional extension/patch tool, not the upstream firmware. Not affiliated with AlexGyver or HACS.

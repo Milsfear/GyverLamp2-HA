@@ -1,0 +1,105 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение GyverLamp2",
+        "data": {
+          "name": "Имя",
+          "host": "IPv4-адрес лампы",
+          "port": "UDP-порт",
+          "monitor_heartbeat": "Контроль доступности по UDP",
+          "preset_count": "Количество настроенных пресетов (0 = без выбора)"
+        },
+        "data_description": {
+          "monitor_heartbeat": "Получать широковещательные сообщения GL_ONL. Отключайте только при проблемах с их доставкой.",
+          "preset_count": "Укажите количество пресетов в приложении, а не количество всех встроенных эффектов."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Некорректный IPv4-адрес.",
+      "cannot_connect": "Нет GL_ONL. Проверьте адрес, порт и локальную сеть."
+    },
+    "abort": {
+      "already_configured": "Лампа уже добавлена."
+    }
+  },
+  "entity": {
+    "button": {
+      "next": {
+        "name": "Следующий пресет"
+      },
+      "previous": {
+        "name": "Предыдущий пресет"
+      }
+    },
+    "sensor": {
+      "current_preset": {
+        "name": "Текущий пресет"
+      }
+    },
+    "select": {
+      "preset": {
+        "name": "Пресет"
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Доступность"
+      }
+    },
+    "number": {
+      "speed": {
+        "name": "Скорость"
+      },
+      "scale": {
+        "name": "Масштаб"
+      },
+      "hue": {
+        "name": "Оттенок (0–255)"
+      },
+      "temperature": {
+        "name": "Температура для погоды"
+      }
+    },
+    "switch": {
+      "rotation": {
+        "name": "Автосмена"
+      }
+    },
+    "text": {
+      "message": {
+        "name": "Сообщение на матрице"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Настройки лампы",
+        "data": {
+          "monitor_heartbeat": "Контроль доступности",
+          "preset_count": "Количество пресетов",
+          "preset_names": "Названия пресетов (по одному на строку)",
+          "control_mode": "Режим протокола"
+        },
+        "data_description": {
+          "control_mode": "Stock — оригинал; Slave — оригинал, роль Slave; Extended — только с патчем прошивки."
+        }
+      }
+    },
+    "error": {
+      "monitor_required": "Включите мониторинг",
+      "too_many_names": "Не более 40 строк"
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "stock": "Оригинальная прошивка",
+        "slave": "Оригинальная (Slave, яркость)",
+        "extended": "Расширенная прошивка"
+      }
+    }
+  }
+}
