@@ -11,8 +11,8 @@ class PatchTests(unittest.TestCase):
     def make_sketch(self, root):
         folder = Path(root) / 'GyverLamp2'; folder.mkdir()
         for name, data in {
-            'GyverLamp2.ino':'#define GL_VERSION 23\n',
-            'parsing.ino':'void parsing() {\n  buf[n] = NULL;\n}\n',
+            'GyverLamp2.ino':'#define GL_VERSION 23\nWiFiServer server(80);\nvoid setup() { startWiFi(); }\nvoid loop() { parsing(); }\n',
+            'parsing.ino':'void parsing() {\n  buf[n] = NULL;\n  switch (x) { case 12: if (gotNTP) { ESPhttpUpdate.update(client, OTA); } break; }\n}\n',
             '0_func.ino':'void iAmOnline() {\n if (onlineTmr.isReady()) {\n  sendUDP(reply);\n }\n}\n',
             'effects.ino':'FastLED.setBrightness(thisBright);\ncase 11: // Weather\n  break;\n',
         }.items():
@@ -24,6 +24,13 @@ class PatchTests(unittest.TestCase):
             folder = self.make_sketch(root)
             backup = mod.patch(folder)
             self.assertIn('haHandlePacket', (folder/'parsing.ino').read_text())
+            self.assertIn('haWebOtaSetup();', (folder/'GyverLamp2.ino').read_text())
+            self.assertIn('haWebOtaLoop();', (folder/'GyverLamp2.ino').read_text())
+            self.assertIn('ESP8266WebServer server(80);', (folder/'GyverLamp2.ino').read_text())
+            self.assertNotIn('ESPhttpUpdate.update(client, OTA)', (folder/'parsing.ino').read_text())
+            self.assertIn('HA_OTA_PASSWORD', (folder/'ha_ota_config.h').read_text())
+            self.assertTrue((folder/'ha_web_ota.ino').exists())
+            self.assertFalse((backup/'ha_ota_config.h').exists())
             self.assertIn('haSendState', (folder/'0_func.ino').read_text())
             self.assertIn('haDrawWeather', (folder/'effects.ino').read_text())
             self.assertIn('haDrawMessage', (folder/'effects.ino').read_text())

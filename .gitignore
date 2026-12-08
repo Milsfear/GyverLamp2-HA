@@ -1,3 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Private per-device OTA credentials and compiled firmware
+ha_ota_config.h
+*.bin

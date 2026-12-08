@@ -1,4 +1,4 @@
-# GyverLamp2 for Home Assistant — v0.2.1 (beta)
+# GyverLamp2 for Home Assistant — v0.2.2 (beta)
 
 ![GyverLamp2](custom_components/gyverlamp2/brand/icon.png)
 
@@ -36,9 +36,9 @@ Alternatively copy **only** `custom_components/gyverlamp2/` from this repository
 Keep the original sketch, settings and a working firmware backup. The extension modifies a **copy** of the original v0.23b Arduino project, not the Home Assistant directory. It preserves the original application protocol and adds a separate LAN-only UDP namespace. The original firmware has no standalone safe speed/scale/hue command or state telemetry; its full configuration packets are not used by this integration, to avoid overwriting the lamp configuration. The original weather effect is an empty case; the extension supplies a temperature display.
 
 1. Copy your working Arduino sketch directory (including all tabs and libraries) into a separate parent directory, keeping the sketch folder name `GyverLamp2`.
-2. From the repository root, run `python firmware/apply_patch.py "D:\path\GyverLamp2"` (Windows may use `py` instead of `python`). The script checks the version and anchors before modifying anything and saves a sibling backup. It inserts a separate extension tab and three hooks, including weather and text rendering. It does not change your pins, LED count, sensor definitions or firmware EEPROM layout.
-3. Compile the patched sketch in Arduino IDE before uploading. Keep your known-working board/core/library settings and current limit. The extension has not been compiled with ESP8266 Arduino core in this environment. If compiling fails, do not flash; restore the original sketch. To preserve settings, do not select All Flash Contents for this upgrade (same firmware data layout).
-4. After flashing, test the original app and touch button first. Then set the HA integration's protocol mode to Extended with heartbeat monitoring enabled. Extended entities become available only after valid extension telemetry is received. If it is not received, revert to Stock and restore the original firmware if necessary.
+2. From the repository root, run `python firmware/apply_patch.py "D:\path\GyverLamp2"` (Windows may use `py` instead of `python`). The script checks the version and anchors before modifying anything and saves a sibling backup. It inserts the extension and authenticated Web OTA tabs, a private per-device credential header, and the required hooks. It does not change your pins, LED count, sensor definitions or firmware EEPROM layout.
+3. Compile the patched sketch in Arduino IDE before uploading. For a sealed lamp, see the one-time Wi-Fi migration below. Keep your known-working board/core/library settings and current limit. The extension has not been compiled with ESP8266 Arduino core in this environment. If compiling fails, do not flash; restore the original sketch. To preserve settings, do not select All Flash Contents for this upgrade (same firmware data layout).
+4. After flashing, test the original app and touch button first. The app's upstream OTA button is deliberately disabled in the extended build; use local Web OTA for updates. Then set the HA integration's protocol mode to Extended with heartbeat monitoring enabled. Extended entities become available only after valid extension telemetry is received. If it is not received, revert to Stock and restore the original firmware if necessary.
 
 Extended mode reports logical power, including active dawn, and global brightness plus active preset values. Speed, scale and hue are 0–255 settings of the active preset; they only affect modes that use those parameters. Hue is not a universal RGB override. Weather displays integer temperature in Celsius in effect 11. Temperature is volatile and must be resent after reboot; no weather service is contacted by the lamp. The text control accepts 1–48 ASCII letters/digits and punctuation (` .:+!?/_-`), displayed uppercase once when the matrix is on, then returns to the original effect. It does not support Cyrillic, emoji or Unicode. The message field is the last command, not display confirmation.
 
@@ -69,6 +69,27 @@ actions:
       value: "{{ state_attr('weather.forecast_home_assistant', 'temperature') | float | round(0) | int }}"
 mode: single
 ```
+
+## Web OTA (0.2.2, experimental)
+
+The stock firmware downloads a fixed HTTP URL, not a browser-uploaded binary. The patch replaces the unused port-80 WiFiServer with the ESP8266 core's authenticated HTTP update server. After installing the patched sketch, browse to the lamp's LAN IP and /update, sign in as admin with the randomly generated password in the sketch's local ha_ota_config.h, and choose the **firmware** form (never filesystem). Keep this header for subsequent builds; never commit it or the private compiled binary. The server handles requests only in connected station mode. HTTP is not encrypted: use only a trusted LAN and never expose the port to the internet. Original app control, touch input, GL_VERSION, EE_KEY and the config structs remain unchanged; the app's original upstream update command is disabled.
+
+### One-time Wi-Fi migration from stock firmware (advanced)
+
+Only proceed with a known-working sketch, successful ESP8266 compilation, same flash size/layout, board/core, pins, LED count, current limit, GL_VERSION and EE_KEY. Save your app settings/presets, and wait at least 40 seconds after changes so EEPROM writes finish. A full flash backup needs serial access; there is no remote dump here. A failed OTA may require USB recovery. If that risk is unacceptable, install via USB once instead.
+
+1. Patch a clean copy of your current sketch with firmware/apply_patch.py. Export the compiled **sketch** binary with Arduino IDE (Sketch > Export Compiled Binary). Do not use a full flash dump or filesystem binary.
+2. On the laptop, start the dedicated temporary HTTP server on the laptop's actual LAN IP. Example (replace the addresses and path):
+   
+   py firmware/bootstrap_ota.py --bind 192.168.1.10 --lamp-ip 192.168.1.20 --file "D:\path\GyverLamp2.ino.bin"
+
+   Allow inbound TCP 80 only from your lamp on a trusted LAN. If port 80 is busy, stop and resolve the conflict first. The server accepts only the stock firmware path /GL2_latest.bin, the selected lamp IP, and ESP8266 update headers. It checks flash size and free OTA space, and returns a Content-Length and MD5. It does not send the update command.
+3. In your own LAN DNS resolver create a temporary DNS rewrite ota.alexgyver.ru -> laptop IP. Confirm the lamp uses that resolver and the rewrite resolves to your laptop. Do not use this method if DNS routing is uncertain. This rewrite can affect other devices on the LAN, so do not update any other lamp during the migration.
+4. With the lamp ON, connected in Local mode and NTP working, send the original unicast UDP command GL,0,12,0 to its normal UDP port. This selects the stock GL2_latest.bin path. The lamp downloads the local binary and should reboot. Watch the server log. A completed transfer is not proof of installation. Do not cut power.
+5. Check the lamp's LAN IP in a browser, authenticate, test /update, the original mobile app, button, matrix, and HA Extended mode. Immediately remove the temporary DNS rewrite and firewall exception, and stop the temporary server whether the attempt succeeds or fails. If the server receives no request, do not repeatedly trigger updates; check the DNS/NTP/port configuration first.
+6. Subsequent builds: reuse your patched sketch and private header, export the compiled sketch binary with the original flash layout, and upload via /update directly. No temporary DNS server is needed again. Recheck the app and HA after every update.
+
+EEPROM preservation is expected when the exact flash layout and data structures remain unchanged, not guaranteed. Neither this patch nor the browser updater has been tested on physical ESP8266 hardware by the project yet.
 
 ## Protocol notes and limitations
 
