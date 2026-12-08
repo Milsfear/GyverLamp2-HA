@@ -21,7 +21,7 @@ def firmware_bytes(path):
     return data
 
 
-def make_handler(lamp_ip, data):
+def make_handler(lamp_ip, data, probe_only=False):
     digest = md5(data).hexdigest()
 
     class Handler(BaseHTTPRequestHandler):
@@ -39,6 +39,22 @@ def make_handler(lamp_ip, data):
                 chip_size = int(self.headers["x-ESP8266-chip-size"])
             except (TypeError, ValueError):
                 self.send_error(400, "Missing OTA size headers")
+                return
+            current_md5 = self.headers.get("x-ESP8266-sketch-md5", "").lower()
+            print("ESP8266 OTA request:", flush=True)
+            for name in ("x-ESP8266-sketch-size", "x-ESP8266-sketch-md5",
+                         "x-ESP8266-sdk-version", "x-ESP8266-version",
+                         "x-ESP8266-chip-size", "x-ESP8266-free-space"):
+                print(f"  {name}: {self.headers.get(name, '(not supplied)')}", flush=True)
+            print(f"  Local binary MD5: {digest}", flush=True)
+            print(f"  Local binary size: {len(data)}", flush=True)
+            if current_md5:
+                print(f"  MD5 match: {current_md5 == digest}", flush=True)
+            if probe_only:
+                self.send_response(304)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                print("Probe only: HTTP 304; no firmware bytes sent.", flush=True)
                 return
             if chip_size != 0x400000 or free < len(data):
                 self.send_error(413, "Unexpected flash size or insufficient OTA space")
@@ -62,14 +78,17 @@ def main():
     parser.add_argument("--bind", required=True, type=IPv4Address, help="Laptop LAN IPv4")
     parser.add_argument("--lamp-ip", required=True, type=IPv4Address)
     parser.add_argument("--file", required=True, type=Path)
+    parser.add_argument("--probe-only", action="store_true", help="Log running sketch metadata and return HTTP 304 without serving firmware")
     args = parser.parse_args()
     if (args.bind.is_unspecified or args.bind.is_loopback or args.bind.is_multicast
             or args.lamp_ip.is_unspecified or args.lamp_ip.is_loopback or args.lamp_ip.is_multicast):
         parser.error("Use specific LAN IPv4 addresses")
     data = firmware_bytes(args.file)
     print(f"Firmware: {args.file} ({len(data)} bytes)\nSHA256: {sha256(data).hexdigest()}", flush=True)
-    with HTTPServer((str(args.bind), 80), make_handler(str(args.lamp_ip), data)) as server:
+    with HTTPServer((str(args.bind), 80), make_handler(str(args.lamp_ip), data, probe_only=args.probe_only)) as server:
         print(f"Ready on {args.bind}:80 for {args.lamp_ip} only; path {UPDATE_PATH}", flush=True)
+        if args.probe_only:
+            print("PROBE ONLY: firmware transfer disabled.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

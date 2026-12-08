@@ -49,3 +49,25 @@ class BootstrapTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_probe_only(self):
+        data = b'\xe9test'
+        server = HTTPServer(('127.0.0.1', 0), mod.make_handler('127.0.0.1', data, probe_only=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        conn = HTTPConnection('127.0.0.1', server.server_port, timeout=3)
+        try:
+            conn.request('GET', mod.UPDATE_PATH, headers={
+                'Host': mod.HOSTNAME, 'User-Agent': 'ESP8266-http-Update',
+                'x-ESP8266-mode': 'sketch', 'x-ESP8266-free-space': '10000',
+                'x-ESP8266-chip-size': '4194304', 'x-ESP8266-sketch-size': '5',
+                'x-ESP8266-sketch-md5': mod.md5(data).hexdigest()})
+            response = conn.getresponse()
+            self.assertEqual(response.status, 304)
+            self.assertEqual(response.read(), b'')
+            self.assertIsNone(response.getheader('x-MD5'))
+        finally:
+            conn.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
