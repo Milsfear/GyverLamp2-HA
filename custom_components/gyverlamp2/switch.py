@@ -1,8 +1,8 @@
 """Optional auto-rotation control."""
 from homeassistant.components.switch import SwitchEntity
-from .const import MODE_EXTENDED
+from .const import MODE_EXTENDED, preset_options
 from .entity import ExtendedEntity
-from .alerts import PROFILE_KEYS, get_profile
+from .alerts import PROFILE_KEYS, EFFECTS, get_profile
 from homeassistant.exceptions import HomeAssistantError
 
 
@@ -43,6 +43,24 @@ class AlertSwitch(ExtendedEntity, SwitchEntity):
     @property
     def is_on(self):
         return self.client.alert.profile == self.profile if self.client.alert else None
+
+    @property
+    def extra_state_attributes(self):
+        # These are saved settings for the next start, not a claim about a
+        # running alert (a test or a previous configuration can still be active).
+        config = get_profile(self.entry.options, self.profile)
+        attrs = {
+            "configured_effect": EFFECTS[config.effect],
+            "configured_color": f"#{config.rgb:06X}",
+            "configured_brightness_pct": config.brightness,
+            "configured_frequency_hz": config.rate / 10,
+            "configured_duration_seconds": config.duration,
+            "configured_preset": config.preset,
+        }
+        count = self.client.extended.count if self.client.extended else 0
+        if config.preset <= count:
+            attrs["configured_preset_name"] = preset_options(self.entry, count)[config.preset - 1]
+        return attrs
 
     async def async_turn_on(self, **kwargs):
         try:

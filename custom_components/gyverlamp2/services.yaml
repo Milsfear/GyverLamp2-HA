@@ -1,0 +1,18 @@
+dashboard_config:
+  name: Generate dashboard card
+  description: Return a native dashboard card using this lamp's actual entity IDs. Does not change the dashboard.
+  fields:
+    config_entry_id:
+      name: Lamp
+      description: Select the lamp if more than one GyverLamp2 is configured.
+      selector:
+        config_entry:
+          integration: gyverlamp2
+    language:
+      name: Card language
+      description: Defaults to the Home Assistant language (Russian or English).
+      selector:
+        select:
+          options:
+            - "ru"
+            - "en"

@@ -231,5 +231,21 @@
         "preset": "Пресет"
       }
     }
+  },
+  "services": {
+    "dashboard_config": {
+      "name": "Создать карточку панели",
+      "description": "Возвращает YAML карточки с реальными идентификаторами сущностей. Не изменяет панель.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Лампа",
+          "description": "Выберите лампу, если их несколько."
+        },
+        "language": {
+          "name": "Язык карточки",
+          "description": "По умолчанию язык Home Assistant."
+        }
+      }
+    }
   }
 }

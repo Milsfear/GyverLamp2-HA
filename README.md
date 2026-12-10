@@ -1,4 +1,4 @@
-# GyverLamp2 for Home Assistant — v0.3.0 (beta)
+# GyverLamp2 for Home Assistant — v0.3.1
 
 ![GyverLamp2](custom_components/gyverlamp2/brand/icon.png)
 
@@ -92,6 +92,20 @@ target:
 The HA client sends one configuration packet per activation, retries the same token only if acknowledgement is missing, and waits for telemetry; individual flashes do not use UDP. The ESP8266 renders all frames locally. Profiles reside in HA (not ESP flash); active settings are in ESP RAM. The GL_HA and GL_DIAG protocols are retained.
 
 Wire format: start `GL_ALERTC,1,1,profile,effect,rgb,brightness,rate,duration,preset,token`; stop `GL_ALERTC,1,0,profile,token`; state `GL_ALERT,1,profile,token` (0 means inactive). RGB is a packed 24-bit integer, brightness 1–255, rate in tenths of Hz, duration in seconds, preset one-based, token 1–2147483647. Repeating the most recent request token does not restart its timer. Local trusted-LAN UDP is not authenticated or encrypted; do not expose the port to the internet.
+
+## Organized dashboard (integration 0.3.1)
+
+Home Assistant's built-in device page uses fixed categories and automatically sorts its entities. The integration cannot insert arbitrary sections there or place two buttons on the same row. Instead, use the native dashboard card generator; no custom frontend cards or additional HACS repositories are needed. Firmware 0.3.0 remains compatible.
+
+1. In Developer tools → Actions, run `gyverlamp2.dashboard_config` (select the integration entry if multiple lamps are installed). Optionally set `language: ru` or `en`.
+2. Copy the returned `yaml` value (the card configuration itself, not the surrounding response).
+3. Edit a dashboard → Add card → Manual and paste that YAML. Save.
+
+The card groups the existing controls, previous/next buttons side by side, all five profile switches and test buttons under Alerts, a shortcut to the integration's configuration page, and diagnostics/settings. It uses actual entity IDs from the entity registry; the action does not write to your dashboard. Existing entity IDs and automations are unchanged.
+
+To rename a profile, use the Home Assistant entity settings for its switch; the generator honors a custom entity name. Rename the corresponding test button if desired. To hide unused profiles, disable both their switch and test button in the entity registry (stop any running alert before disabling the switch). Alternatively remove their rows from your dashboard without disabling automation access. Generate a fresh card after changes if you want to update the layout. The configuration shortcut opens the integration page, from which you select Configure and the desired profile.
+
+Alert switches expose saved profile settings as configured_* state attributes (effect, color, brightness, frequency, duration and preset); these describe the next activation, not necessarily the parameters of an already running alert.
 
 ## Web OTA (0.2.2 and newer)
 

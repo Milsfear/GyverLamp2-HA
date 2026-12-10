@@ -231,5 +231,21 @@
         "preset": "Preset"
       }
     }
+  },
+  "services": {
+    "dashboard_config": {
+      "name": "Generate dashboard card",
+      "description": "Returns card YAML with actual entity IDs. Does not modify the dashboard.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Lamp",
+          "description": "Select the lamp if several are configured."
+        },
+        "language": {
+          "name": "Card language",
+          "description": "Defaults to Home Assistant language."
+        }
+      }
+    }
   }
 }
