@@ -12,7 +12,7 @@ void haWebOtaSetup() {
       return;
     }
     String page = F("<!doctype html><meta charset='utf-8'><title>GyverLamp2 HA</title>"
-                    "<h1>GyverLamp2 HA</h1><p>Extension 0.2.3 / original firmware 0.23b</p>"
+                    "<h1>GyverLamp2 HA</h1><p>Extension 0.3.0 / original firmware 0.23b</p>"
                     "<p>Use a compiled ESP8266 sketch .bin only. Do not upload a filesystem image.</p>"
                     "<p>Free OTA space: ");
     page += String(ESP.getFreeSketchSpace());

@@ -34,6 +34,21 @@
       },
       "restart": {
         "name": "Restart lamp"
+      },
+      "alert_test_critical": {
+        "name": "Test alert: Critical"
+      },
+      "alert_test_warning": {
+        "name": "Test alert: Warning"
+      },
+      "alert_test_info": {
+        "name": "Test alert: Information"
+      },
+      "alert_test_success": {
+        "name": "Test alert: Success"
+      },
+      "alert_test_custom": {
+        "name": "Test alert: Custom"
       }
     },
     "sensor": {
@@ -58,6 +73,9 @@
     "binary_sensor": {
       "online": {
         "name": "Connectivity"
+      },
+      "alert_active": {
+        "name": "Alert active"
       }
     },
     "number": {
@@ -80,6 +98,21 @@
     "switch": {
       "rotation": {
         "name": "Auto rotation"
+      },
+      "alert_critical": {
+        "name": "Alert: Critical"
+      },
+      "alert_warning": {
+        "name": "Alert: Warning"
+      },
+      "alert_info": {
+        "name": "Alert: Information"
+      },
+      "alert_success": {
+        "name": "Alert: Success"
+      },
+      "alert_custom": {
+        "name": "Alert: Custom"
       }
     },
     "light": {
@@ -91,6 +124,17 @@
   "options": {
     "step": {
       "init": {
+        "title": "GyverLamp2 settings",
+        "menu_options": {
+          "general": "General settings",
+          "alert_critical": "Alert profile: Critical",
+          "alert_warning": "Alert profile: Warning",
+          "alert_info": "Alert profile: Information",
+          "alert_success": "Alert profile: Success",
+          "alert_custom": "Alert profile: Custom"
+        }
+      },
+      "general": {
         "title": "Lamp settings",
         "data": {
           "monitor_heartbeat": "Monitor heartbeat",
@@ -101,11 +145,73 @@
         "data_description": {
           "control_mode": "Stock: original; Slave: original with Slave role; Extended: patched firmware only."
         }
+      },
+      "alert_critical": {
+        "title": "Alert profile: Critical",
+        "description": "Changes apply on next activation. 0 seconds means until stopped. Double flash: maximum 1 Hz; preset mode ignores color and frequency.",
+        "data": {
+          "alert_effect": "Effect",
+          "alert_rgb": "Color",
+          "alert_brightness": "Brightness",
+          "alert_rate": "Frequency",
+          "alert_duration": "Duration",
+          "alert_preset": "Preset"
+        }
+      },
+      "alert_warning": {
+        "title": "Alert profile: Warning",
+        "description": "Changes apply on next activation. 0 seconds means until stopped. Double flash: maximum 1 Hz; preset mode ignores color and frequency.",
+        "data": {
+          "alert_effect": "Effect",
+          "alert_rgb": "Color",
+          "alert_brightness": "Brightness",
+          "alert_rate": "Frequency",
+          "alert_duration": "Duration",
+          "alert_preset": "Preset"
+        }
+      },
+      "alert_info": {
+        "title": "Alert profile: Information",
+        "description": "Changes apply on next activation. 0 seconds means until stopped. Double flash: maximum 1 Hz; preset mode ignores color and frequency.",
+        "data": {
+          "alert_effect": "Effect",
+          "alert_rgb": "Color",
+          "alert_brightness": "Brightness",
+          "alert_rate": "Frequency",
+          "alert_duration": "Duration",
+          "alert_preset": "Preset"
+        }
+      },
+      "alert_success": {
+        "title": "Alert profile: Success",
+        "description": "Changes apply on next activation. 0 seconds means until stopped. Double flash: maximum 1 Hz; preset mode ignores color and frequency.",
+        "data": {
+          "alert_effect": "Effect",
+          "alert_rgb": "Color",
+          "alert_brightness": "Brightness",
+          "alert_rate": "Frequency",
+          "alert_duration": "Duration",
+          "alert_preset": "Preset"
+        }
+      },
+      "alert_custom": {
+        "title": "Alert profile: Custom",
+        "description": "Changes apply on next activation. 0 seconds means until stopped. Double flash: maximum 1 Hz; preset mode ignores color and frequency.",
+        "data": {
+          "alert_effect": "Effect",
+          "alert_rgb": "Color",
+          "alert_brightness": "Brightness",
+          "alert_rate": "Frequency",
+          "alert_duration": "Duration",
+          "alert_preset": "Preset"
+        }
       }
     },
     "error": {
       "monitor_required": "Monitoring required",
-      "too_many_names": "Maximum 40 lines"
+      "too_many_names": "Maximum 40 lines",
+      "invalid_alert": "Invalid alert profile. Double flash rate must not exceed 1 Hz.",
+      "invalid_alert_preset": "The selected preset does not exist on the lamp."
     }
   },
   "selector": {
@@ -114,6 +220,15 @@
         "stock": "Stock firmware",
         "slave": "Stock (Slave brightness)",
         "extended": "Extended firmware"
+      }
+    },
+    "alert_effect": {
+      "options": {
+        "blink": "Blink",
+        "pulse": "Pulse",
+        "solid": "Solid",
+        "double": "Double flash",
+        "preset": "Preset"
       }
     }
   }

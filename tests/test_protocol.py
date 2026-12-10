@@ -198,5 +198,76 @@ class DiagnosticAndDebounceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.client._pending_parameters)
 
 
+class AlertProtocolTests(unittest.TestCase):
+    def test_profiles_and_packet(self):
+        alerts = importlib.import_module('gyverlamp2.alerts')
+        critical = alerts.get_profile({}, 1)
+        self.assertEqual(alerts.alert_packet(1, 123, critical),
+                         b'GL_ALERTC,1,1,1,0,16711680,204,10,0,1,123')
+        self.assertEqual(alerts.alert_packet(1, 123, critical, test=True),
+                         b'GL_ALERTC,1,1,1,0,16711680,204,10,5,1,123')
+        self.assertEqual(alerts.alert_packet(1, 456), b'GL_ALERTC,1,0,1,456')
+        self.assertEqual(alerts.parse_alert(b'GL_ALERT,1,1,123').profile, 1)
+        for packet in (b'GL_ALERT,1,6,123', b'GL_ALERT,1,0,-1',
+                       b'GL_ALERT,2,1,123', b'GL_ALERT,1,1,2147483648'):
+            self.assertIsNone(alerts.parse_alert(packet))
+        with self.assertRaises(ValueError):
+            alerts.AlertProfile(3, 0xFF0000, 80, 20, 10, 1)
+
+
+class AlertTransportTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = TransportTests.asyncSetUp
+    beat = TransportTests.beat
+    read = TransportTests.read
+
+    async def ready(self):
+        self.client.mode = 'extended'
+        await self.beat(0)
+        self.client.datagram_received(b'GL_HA,1,0,1,5,120,200,100,45,0,999', ('127.0.0.2', self.port))
+        self.client.datagram_received(b'GL_ALERT,1,0,0', ('127.0.0.2', self.port))
+
+    def ack(self, profile, packet):
+        token = int(packet.decode().split(',')[-1])
+        self.client.datagram_received(f'GL_ALERT,1,{profile},{token}'.encode(), ('127.0.0.2', self.port))
+
+    async def test_start_ack_and_profile_scoped_stop(self):
+        alerts = importlib.import_module('gyverlamp2.alerts')
+        await self.ready()
+        with patch.object(client_module, 'COMMAND_INTERVAL', .01):
+            task = asyncio.create_task(self.client.send_alert(1, alerts.get_profile({}, 1)))
+            packet = await self.read()
+            self.assertTrue(packet.startswith(b'GL_ALERTC,1,1,1,'))
+            self.ack(1, packet)
+            await task
+            self.assertFalse(self.client.power)
+            self.assertEqual(self.client.alert.profile, 1)
+            await self.client.send_alert(2)
+            task = asyncio.create_task(self.client.send_alert(1))
+            packet = await self.read()
+            self.assertTrue(packet.startswith(b'GL_ALERTC,1,0,1,'))
+            self.ack(0, packet)
+            await task
+            self.assertEqual(self.client.alert.profile, 0)
+
+    async def test_test_refuses_active_alert_and_missing_preset(self):
+        alerts = importlib.import_module('gyverlamp2.alerts')
+        await self.ready()
+        self.client.datagram_received(b'GL_ALERT,1,1,7', ('127.0.0.2', self.port))
+        with self.assertRaises(OSError):
+            await self.client.send_alert(2, alerts.get_profile({}, 2), test=True)
+        with self.assertRaises(ValueError):
+            await self.client.send_alert(5, alerts.AlertProfile(4, 0, 80, 5, 5, 6))
+
+    async def test_retry_uses_same_token(self):
+        alerts = importlib.import_module('gyverlamp2.alerts')
+        await self.ready()
+        task = asyncio.create_task(self.client.send_alert(1, alerts.get_profile({}, 1)))
+        packet1 = await self.read()
+        packet2 = await self.read()
+        self.assertEqual(packet1, packet2)
+        self.ack(1, packet2)
+        await task
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -4,7 +4,9 @@ from collections.abc import Callable
 from datetime import datetime
 import logging
 import socket
+import secrets
 
+from .alerts import parse_alert, alert_packet
 from .const import MODE_STOCK, MODE_SLAVE, MODE_EXTENDED
 from .protocol import control_packet, parse_heartbeat, parse_extended, slave_brightness, extended_packet, parse_diagnostic
 
@@ -22,6 +24,8 @@ class LampClient(asyncio.DatagramProtocol):
         self.mode = mode
         self.extended = None
         self.diagnostic = None
+        self.alert = None
+        self._alert_expiry = None
         self._diagnostic_expiry = None
         self._pending_parameters = {}
         self.brightness = None
@@ -70,6 +74,16 @@ class LampClient(asyncio.DatagramProtocol):
         if not self.monitor or addr[0] != self.host:
             return
         if self.mode == MODE_EXTENDED:
+            alert = parse_alert(data)
+            if alert is not None:
+                changed = alert != self.alert
+                self.alert = alert
+                if self._alert_expiry:
+                    self._alert_expiry.cancel()
+                self._alert_expiry = self.loop.call_later(HEARTBEAT_TIMEOUT, self._expire_alert)
+                if changed:
+                    self._notify()
+                return
             diagnostic = parse_diagnostic(data)
             if diagnostic is not None:
                 changed = diagnostic != self.diagnostic
@@ -103,6 +117,17 @@ class LampClient(asyncio.DatagramProtocol):
         if changed:
             self._notify()
 
+    def _expire_alert(self):
+        self._alert_expiry = None
+        self.alert = None
+        self._notify()
+
+    def _clear_alert(self):
+        if self._alert_expiry:
+            self._alert_expiry.cancel()
+            self._alert_expiry = None
+        self.alert = None
+
     def _expire_diagnostic(self):
         self._diagnostic_expiry = None
         self.diagnostic = None
@@ -118,6 +143,7 @@ class LampClient(asyncio.DatagramProtocol):
         self._extended_expiry = None
         self.extended = None
         self._clear_diagnostic()
+        self._clear_alert()
         self.cancel_parameters()
         self.power = None
         self.brightness = None
@@ -131,6 +157,7 @@ class LampClient(asyncio.DatagramProtocol):
         self.brightness = None
         self.extended = None
         self._clear_diagnostic()
+        self._clear_alert()
         self.cancel_parameters()
         if self._extended_expiry:
             self._extended_expiry.cancel()
@@ -151,6 +178,7 @@ class LampClient(asyncio.DatagramProtocol):
         self.brightness = None
         self.extended = None
         self._clear_diagnostic()
+        self._clear_alert()
         self.cancel_parameters()
         if self._extended_expiry:
             self._extended_expiry.cancel()
@@ -230,6 +258,38 @@ class LampClient(asyncio.DatagramProtocol):
 
         self._pending_parameters[command] = self.loop.create_task(send_latest())
 
+    async def send_alert(self, profile, config=None, *, test=False):
+        """One local command, retry the same token until acknowledged."""
+        async with self._lock:
+            if self.mode != MODE_EXTENDED or self.extended is None or self.alert is None:
+                raise OSError("Alert mode requires firmware 0.3.0")
+            if test and self.alert.profile:
+                raise OSError("Stop the active alert before testing")
+            if config is not None and config.effect == 4 and config.preset > self.extended.count:
+                raise ValueError("Alert preset no longer exists")
+            if config is None and self.alert.profile != profile:
+                return
+            token = secrets.randbelow(2147483647) + 1
+            if token == self.alert.token:
+                token = token % 2147483647 + 1
+            packet = alert_packet(profile, token, config, test=test)
+            for _ in range(3):
+                await self._send_raw_locked(packet)
+                deadline = self.loop.time() + 1.5
+                while self.alert is not None and self.available:
+                    if self.alert.token == token:
+                        if config is None or self.alert.profile == profile:
+                            return
+                        raise OSError("Alert was cancelled or replaced")
+                    self._changed.clear()
+                    try:
+                        await asyncio.wait_for(self._changed.wait(), max(0, deadline - self.loop.time()))
+                    except TimeoutError:
+                        break
+                if not self.available or self.alert is None:
+                    break
+            raise OSError("No alert acknowledgement; check lamp state before retrying")
+
     async def set_brightness(self, value):
         if self.mode == MODE_EXTENDED:
             await self.send_extended("brightness", value)
@@ -279,6 +339,7 @@ class LampClient(asyncio.DatagramProtocol):
     def close(self) -> None:
         self.cancel_parameters()
         self._clear_diagnostic()
+        self._clear_alert()
         if self._extended_expiry:
             self._extended_expiry.cancel()
             self._extended_expiry = None

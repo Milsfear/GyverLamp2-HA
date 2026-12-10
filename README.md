@@ -1,8 +1,8 @@
-# GyverLamp2 for Home Assistant — v0.2.3 (beta)
+# GyverLamp2 for Home Assistant — v0.3.0 (beta)
 
 ![GyverLamp2](custom_components/gyverlamp2/brand/icon.png)
 
-Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. Versions 0.1.0 and 0.2.2 were verified on a real lamp, including USB installation, browser OTA and extended controls. The 0.2.3 changes require hardware and live Home Assistant validation.
+Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. Versions 0.1.0, 0.2.2 and 0.2.3 were verified on a real lamp by the project owner. Version 0.3.0 adds local visual alerts; its firmware and HA interface require hardware validation.
 
 ## Features and protocol modes
 
@@ -17,7 +17,8 @@ Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible
 | Automatic rotation switch | No | No | Yes |
 | Brightness, speed, scale, hue sliders | No | No | Yes |
 | Firmware version, Wi-Fi RSSI, uptime, off timer, restart | No | No | 0.2.3 firmware |
-| Native HS color picker (Color effect only) | No | No | 0.2.3 firmware |
+| Native HS color picker (Color effect only) | No | No | 0.2.3+ firmware |
+| Visual alert profiles | No | No | 0.3.0+ firmware |
 
 Stock mode remains the default. In Slave mode the lamp must already have the Slave role in the original app; the integration does not change it. The original firmware only applies the standalone brightness command to slaves. Brightness is the global setting, not a measured LED output; per-preset brightness, power limiting and sensor modes may affect output. Stock power/brightness are optimistic and are not synchronized after physical button/app changes. Do not select Extended until the optional firmware patch is installed and tested.
 
@@ -48,7 +49,7 @@ Firmware 0.2.3 adds a second diagnostic packet, firmware version, RSSI and uptim
 
 Configuration and preset changes from the HA extension are saved by the original EEPROM mechanism after 15 seconds of inactivity. The data layout, GL_VERSION, EE_KEY, current limiting and pin configuration are unchanged. Wait at least 20 seconds after the last edit before unplugging or installing firmware. Restart from HA saves current settings before resetting the ESP.
 
-### Upgrade an existing 0.2.2 patched sketch
+### Upgrade an existing 0.2.2 or 0.2.3 patched sketch
 
 From the repository root, run:
 
@@ -56,7 +57,41 @@ From the repository root, run:
 py firmware/upgrade_extension.py "D:\path\GyverLamp2"
 ```
 
-This checks the required hooks, backs up the old two extension tabs and replaces only those tabs. It retains the private `ha_ota_config.h`, local hardware settings and original firmware files. Do not run `apply_patch.py` again on a patched sketch. Keep your working 0.2.2 binary as a rollback option. Compile with the same Arduino board, flash layout and libraries; export the sketch binary and upload it using the existing authenticated Web OTA page. Verify the page version and diagnostics after reboot. The HA integration's sliders work with the old extended firmware; new diagnostics, color and timer need the 0.2.3 extension. 
+This checks the required hooks, backs up the two extension tabs plus effects.ino and button.ino, and adds alert rendering and touch cancellation hooks. The backup folder is a set of original files, not a complete sketch. It retains the private `ha_ota_config.h`, local hardware settings and original firmware files. Do not run `apply_patch.py` again on a patched sketch. Keep your working 0.2.3 (or 0.2.2) binary as a rollback option. Compile with the same Arduino board, flash layout and libraries; export the sketch binary and upload it using the existing authenticated Web OTA page. Verify the page version and diagnostics after reboot. Sliders work with older extended firmware; diagnostics, color and timer need at least 0.2.3. Alert controls remain unavailable until 0.3.0 alert telemetry arrives. 
+
+## Visual alert mode (0.3.0)
+
+Configure five independent profiles in Settings → Devices & services → GyverLamp2 → Configure → the relevant alert profile. Each has a native RGB picker, brightness, frequency and duration sliders, effect selection and an existing preset selector. Profiles are stored in the HA config entry and changes apply at the next activation.
+
+| Profile | Default color | Effect | Brightness | Frequency | Duration |
+|---|---|---|---:|---:|---:|
+| Critical | Red | Blink | 80% | 1 Hz | Until stopped |
+| Warning | Orange | Pulse | 70% | 0.5 Hz | 30 s |
+| Information | Blue | Pulse | 60% | 0.5 Hz | 10 s |
+| Success | Green | Double flash | 70% | 0.5 Hz | 5 s |
+| Custom | Preset 1 | Preset | 70% | Preset speed | 10 s |
+
+Every profile can use blink, pulse, solid color, double flash or an existing preset. The color and frequency settings are ignored in preset mode; the preset's own speed, scale and color are used. Brightness respects the original FastLED current limit. Blink/pulse frequency is 0.2–2 Hz; double flash is limited to 0.2–1 Hz, with two short flashes at least 500 ms apart. Avoid flashing lights around people sensitive to them.
+
+Each profile has its own switch and five-second test button. The Alert active binary sensor reflects firmware telemetry. A new activation replaces the current profile (latest wins; no queue). Turning off one profile does not stop another. Tests refuse to interrupt an active alert. Duration zero means the alert keeps running locally until explicitly stopped, even if HA or Wi-Fi goes down. A touch click cancels the alert without toggling normal power. A power loss or controller restart clears the alert. Normal power, brightness, preset configuration and EEPROM are not overwritten by an alert; normal scheduling and user commands continue to update the underlying state, which is shown again on exit. The animation restarts/continues according to its original effect, not a pixel-perfect snapshot. No text or icons are used.
+
+Example: use a door sensor's three-minute open trigger to turn on the Critical switch, and its closed trigger to turn that switch off. Replace this illustrative entity ID with the actual switch ID shown in HA.
+
+```yaml
+action: switch.turn_on
+target:
+  entity_id: switch.gyverlamp2_alert_critical
+```
+
+```yaml
+action: switch.turn_off
+target:
+  entity_id: switch.gyverlamp2_alert_critical
+```
+
+The HA client sends one configuration packet per activation, retries the same token only if acknowledgement is missing, and waits for telemetry; individual flashes do not use UDP. The ESP8266 renders all frames locally. Profiles reside in HA (not ESP flash); active settings are in ESP RAM. The GL_HA and GL_DIAG protocols are retained.
+
+Wire format: start `GL_ALERTC,1,1,profile,effect,rgb,brightness,rate,duration,preset,token`; stop `GL_ALERTC,1,0,profile,token`; state `GL_ALERT,1,profile,token` (0 means inactive). RGB is a packed 24-bit integer, brightness 1–255, rate in tenths of Hz, duration in seconds, preset one-based, token 1–2147483647. Repeating the most recent request token does not restart its timer. Local trusted-LAN UDP is not authenticated or encrypted; do not expose the port to the internet.
 
 ## Web OTA (0.2.2 and newer)
 
@@ -79,7 +114,7 @@ For troubleshooting a failed migration, restart the helper with the same argumen
 
 6. Subsequent builds: reuse your patched sketch and private header, export the compiled sketch binary with the original flash layout, and upload via /update directly. No temporary DNS server is needed again. Recheck the app and HA after every update.
 
-EEPROM preservation is expected when the exact flash layout and data structures remain unchanged, not guaranteed. USB installation and browser OTA were verified with 0.2.2. The stock DNS migration transferred the binary but did not install it in that test; use USB for the initial installation if necessary. The 0.2.3 build must be tested separately.
+EEPROM preservation is expected when the exact flash layout and data structures remain unchanged, not guaranteed. USB installation and browser OTA were verified with 0.2.2. The stock DNS migration transferred the binary but did not install it in that test; use USB for the initial installation if necessary. The 0.3.0 build must be tested separately.
 
 ## Protocol notes and limitations
 
@@ -90,6 +125,6 @@ EEPROM preservation is expected when the exact flash layout and data structures 
 
 ## Development and testing
 
-`python -m unittest discover -s tests -v` — protocol, UDP loopback and patch-anchor tests using synthetic sketch fragments. The suite includes slider debounce, preset-change cancellation, diagnostic parsing, and upgrade preservation tests. Compile and validate each firmware build on ESP8266; validate entity behavior in a live HA instance.
+`python -m unittest discover -s tests -v` — protocol, UDP loopback and patch-anchor tests using synthetic sketch fragments. The suite includes slider debounce, preset-change cancellation, diagnostic parsing, alert profiles and acknowledgement/retry tests, and upgrade preservation tests. Compile and validate each firmware build on ESP8266; validate entity behavior in a live HA instance.
 
 Upstream: https://github.com/AlexGyver/GyverLamp2 (firmware/GyverLamp2: parsing.ino, 0_func.ino, effects.ino, presetManager.ino, data.h). This repository only includes the independently written Home Assistant integration and optional extension/patch tool, not the upstream firmware. Not affiliated with AlexGyver or HACS.

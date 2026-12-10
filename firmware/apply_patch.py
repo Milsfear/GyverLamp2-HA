@@ -13,6 +13,21 @@ def replace_once(text, pattern, replacement):
     return result
 
 
+def patch_alert_hooks(effects, button):
+    """Split the stock renderer at its side-effect-free drawing section."""
+    effects = replace_once(effects, r"  static byte prevEff = 255;\s*\n", "")
+    effects = replace_once(effects, r"(if \(!effTmr\.isReady\(\)\) return;)", r"\1\n  if (haRenderAlert()) return;")
+    effects = replace_once(effects, r"(  if \(prevEff != CUR_PRES\.effect\) \{)",
+        r"  haRenderEffect(thisLength, thisScale, thisBright);\n}\n\n"
+        r"void haRenderEffect(int thisLength, byte thisScale, byte thisBright) {\n"
+        r"  static byte prevEff = 255;\n\1")
+    button = replace_once(button, r"(if \(btn\.isClick\(\)\) \{)",
+        r"\1\n    if (haConsumeAlertClick()) { btnClicks = 0; return; }")
+    button = replace_once(button, r"(  if \(btnClicks > 0 && millis\(\) - tmr > CLICKS_TOUT\) \{)",
+        r"  if (haAlertIsActive()) { btnClicks = 0; return; }\n\1")
+    return effects, button
+
+
 def patch(directory):
     directory = Path(directory)
     main = (directory / 'GyverLamp2.ino').read_text(encoding='utf-8-sig')
@@ -42,6 +57,10 @@ def patch(directory):
     change('0_func.ino', r'(void iAmOnline\(\)\s*\{[^}]*?sendUDP\(reply\);)', r'\1\n    haSendState();')
     change('effects.ino', r'(FastLED\.setBrightness\(thisBright\);)', r'\1\n  if (haDrawMessage()) { FastLED.show(); return; }')
     change('effects.ino', r'(case 11:\s*//[^\n]*\n\s*)break;', r'\1haDrawWeather();\n      break;')
+
+    effects, button = patch_alert_hooks(changes["effects.ino"], (directory / "button.ino").read_text(encoding="utf-8-sig"))
+    changes["effects.ino"] = effects
+    changes["button.ino"] = button
 
     # Verify all anchors and source files before touching the working copy.
     source = Path(__file__).parent
