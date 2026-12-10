@@ -18,6 +18,7 @@ class LampEntity(Entity):
             name=entry.title,
             manufacturer="AlexGyver (DIY)",
             model="GyverLamp2",
+            configuration_url=f"http://{self.client.host}/update" if self.client.mode == "extended" else None,
         )
 
     @property

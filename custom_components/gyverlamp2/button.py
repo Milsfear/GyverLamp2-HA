@@ -1,12 +1,17 @@
 """Preset navigation buttons."""
 from homeassistant.components.button import ButtonEntity
-from .entity import LampEntity
+from .entity import LampEntity, ExtendedEntity
+from homeassistant.helpers.entity import EntityCategory
+from homeassistant.components.button import ButtonDeviceClass
 from .const import MODE_EXTENDED
 from homeassistant.exceptions import HomeAssistantError
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([LampButton(entry, "next", 5, "mdi:skip-next"), LampButton(entry, "previous", 4, "mdi:skip-previous")])
+    entities = [LampButton(entry, "next", 5, "mdi:skip-next"), LampButton(entry, "previous", 4, "mdi:skip-previous")]
+    if entry.runtime_data.mode == MODE_EXTENDED:
+        entities.append(RestartButton(entry))
+    async_add_entities(entities)
 
 
 class LampButton(LampEntity, ButtonEntity):
@@ -25,3 +30,22 @@ class LampButton(LampEntity, ButtonEntity):
             await self.async_extended("preset", target)
         else:
             await self.async_send(self.command)
+
+
+class RestartButton(ExtendedEntity, ButtonEntity):
+    _attr_translation_key = "restart"
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry):
+        super().__init__(entry, "restart")
+
+    @property
+    def available(self):
+        return super().available and self.client.diagnostic is not None
+
+    async def async_press(self):
+        if not self.available:
+            raise HomeAssistantError("Requires firmware 0.2.3")
+        self.client.cancel_parameters()
+        await self.async_extended("restart", 1)

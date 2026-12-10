@@ -6,11 +6,12 @@ import logging
 import socket
 
 from .const import MODE_STOCK, MODE_SLAVE, MODE_EXTENDED
-from .protocol import control_packet, parse_heartbeat, parse_extended, slave_brightness, extended_packet
+from .protocol import control_packet, parse_heartbeat, parse_extended, slave_brightness, extended_packet, parse_diagnostic
 
 _LOGGER = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 15.0
 COMMAND_INTERVAL = 0.65
+SLIDER_DEBOUNCE = 1.0
 
 
 class LampClient(asyncio.DatagramProtocol):
@@ -20,6 +21,9 @@ class LampClient(asyncio.DatagramProtocol):
         self.monitor = monitor
         self.mode = mode
         self.extended = None
+        self.diagnostic = None
+        self._diagnostic_expiry = None
+        self._pending_parameters = {}
         self.brightness = None
         self.last_text = None
         self._extended_expiry = None
@@ -66,6 +70,16 @@ class LampClient(asyncio.DatagramProtocol):
         if not self.monitor or addr[0] != self.host:
             return
         if self.mode == MODE_EXTENDED:
+            diagnostic = parse_diagnostic(data)
+            if diagnostic is not None:
+                changed = diagnostic != self.diagnostic
+                self.diagnostic = diagnostic
+                if self._diagnostic_expiry:
+                    self._diagnostic_expiry.cancel()
+                self._diagnostic_expiry = self.loop.call_later(HEARTBEAT_TIMEOUT, self._expire_diagnostic)
+                if changed:
+                    self._notify()
+                return
             state = parse_extended(data)
             if state is not None:
                 changed = self.extended != state
@@ -89,9 +103,22 @@ class LampClient(asyncio.DatagramProtocol):
         if changed:
             self._notify()
 
+    def _expire_diagnostic(self):
+        self._diagnostic_expiry = None
+        self.diagnostic = None
+        self._notify()
+
+    def _clear_diagnostic(self):
+        if self._diagnostic_expiry:
+            self._diagnostic_expiry.cancel()
+            self._diagnostic_expiry = None
+        self.diagnostic = None
+
     def _expire_extended(self):
         self._extended_expiry = None
         self.extended = None
+        self._clear_diagnostic()
+        self.cancel_parameters()
         self.power = None
         self.brightness = None
         self._notify()
@@ -103,6 +130,8 @@ class LampClient(asyncio.DatagramProtocol):
         self.preset = None
         self.brightness = None
         self.extended = None
+        self._clear_diagnostic()
+        self.cancel_parameters()
         if self._extended_expiry:
             self._extended_expiry.cancel()
             self._extended_expiry = None
@@ -121,6 +150,8 @@ class LampClient(asyncio.DatagramProtocol):
         self.preset = None
         self.brightness = None
         self.extended = None
+        self._clear_diagnostic()
+        self.cancel_parameters()
         if self._extended_expiry:
             self._extended_expiry.cancel()
             self._extended_expiry = None
@@ -136,14 +167,68 @@ class LampClient(asyncio.DatagramProtocol):
             self.power = bool(command)
             self._notify()
 
-    async def _send_raw_locked(self, packet: bytes):
+    async def _send_raw_locked(self, packet: bytes, *, preset=None, effect=None):
         remaining = COMMAND_INTERVAL - (self.loop.time() - self._last_send)
         if remaining > 0:
             await asyncio.sleep(remaining)
         if not self.available or self.transport is None:
             raise OSError("Lamp unavailable")
+        if preset is not None and (self.extended is None or self.extended.preset != preset):
+            raise OSError("Preset changed before queued command")
+        if effect is not None and (self.diagnostic is None or self.diagnostic.effect != effect
+                                   or self.diagnostic.preset != preset):
+            raise OSError("Effect changed before queued command")
         self.transport.sendto(packet, (self.host, self.port))
         self._last_send = self.loop.time()
+
+    def cancel_parameters(self):
+        for task in self._pending_parameters.values():
+            task.cancel()
+        self._pending_parameters.clear()
+
+    def queue_parameter(self, command, value):
+        """Debounce each slider; keep only its latest value."""
+        if command not in ("brightness", "speed", "scale", "hue", "color"):
+            raise ValueError("Not a slider parameter")
+        if not self.available:
+            raise OSError("Lamp unavailable")
+        if self.mode == MODE_EXTENDED and self.extended is not None:
+            packet = extended_packet(command, value)
+            preset = self.extended.preset if command != "brightness" else None
+            effect = 2 if command == "color" else None
+            if effect is not None and (self.diagnostic is None or self.diagnostic.effect != effect
+                                       or self.diagnostic.preset != preset):
+                raise OSError("Select a preset using the Color effect")
+        elif self.mode == MODE_SLAVE and command == "brightness":
+            packet = slave_brightness(value)
+            preset = effect = None
+        else:
+            raise OSError("No compatible firmware state received")
+        conflicts = {"color": ("color", "hue", "scale"), "hue": ("hue", "color"), "scale": ("scale", "color")}
+        for key in conflicts.get(command, (command,)):
+            old = self._pending_parameters.pop(key, None)
+            if old:
+                old.cancel()
+
+        async def send_latest():
+            try:
+                await asyncio.sleep(SLIDER_DEBOUNCE)
+                async with self._lock:
+                    if self.mode == MODE_EXTENDED and self.extended is None:
+                        return
+                    await self._send_raw_locked(packet, preset=preset, effect=effect)
+                    if self.mode == MODE_SLAVE:
+                        self.brightness = value
+                        self._notify()
+            except asyncio.CancelledError:
+                raise
+            except OSError as err:
+                _LOGGER.warning("Queued %s not sent to %s: %s", command, self.host, err)
+            finally:
+                if self._pending_parameters.get(command) is asyncio.current_task():
+                    self._pending_parameters.pop(command, None)
+
+        self._pending_parameters[command] = self.loop.create_task(send_latest())
 
     async def set_brightness(self, value):
         if self.mode == MODE_EXTENDED:
@@ -192,6 +277,8 @@ class LampClient(asyncio.DatagramProtocol):
                     raise OSError("Unexpected preset; verify count and disable auto rotation during selection")
 
     def close(self) -> None:
+        self.cancel_parameters()
+        self._clear_diagnostic()
         if self._extended_expiry:
             self._extended_expiry.cancel()
             self._extended_expiry = None

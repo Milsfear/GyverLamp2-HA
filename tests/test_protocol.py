@@ -148,5 +148,55 @@ class ExtensionTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.read(),b'GL,4,2,80')
         self.assertEqual(self.client.brightness,80)
 
+class DiagnosticAndDebounceTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = TransportTests.asyncSetUp
+    beat = TransportTests.beat
+    read = TransportTests.read
+
+    async def extended(self):
+        self.client.mode = 'extended'
+        await self.beat(0)
+        self.client.datagram_received(b'GL_HA,1,1,1,5,120,200,100,45,0,999', ('127.0.0.2', self.port))
+
+    async def test_latest_slider_value_only(self):
+        await self.extended()
+        with patch.object(client_module, 'SLIDER_DEBOUNCE', .08):
+            self.client.queue_parameter('speed', 10)
+            await asyncio.sleep(.03)
+            self.client.queue_parameter('speed', 100)
+            await asyncio.sleep(.03)
+            self.client.queue_parameter('speed', 210)
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(self.loop.sock_recvfrom(self.peer, 128), .04)
+            self.assertEqual(await self.read(), b'GL_HAC,speed,210')
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(self.loop.sock_recvfrom(self.peer, 128), .1)
+
+    async def test_changed_preset_discards_pending_slider(self):
+        await self.extended()
+        with patch.object(client_module, 'SLIDER_DEBOUNCE', .05):
+            self.client.queue_parameter('hue', 100)
+            self.client.datagram_received(b'GL_HA,1,1,2,5,120,200,100,45,0,999', ('127.0.0.2', self.port))
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(self.loop.sock_recvfrom(self.peer, 128), .15)
+
+    async def test_diagnostic(self):
+        await self.extended()
+        self.client.datagram_received(b'GL_DIAG,1,0.2.3,-65,123,1,2,15', ('127.0.0.2', self.port))
+        d = self.client.diagnostic
+        self.assertEqual((d.version, d.rssi, d.uptime, d.preset, d.effect, d.timer), ('0.2.3', -65, 123, 1, 2, 15))
+        self.assertIsNone(protocol.parse_diagnostic(b'GL_DIAG,1,0.2.3,65,123,1,2,15'))
+        self.assertEqual(protocol.extended_packet('color', 65535), b'GL_HAC,color,65535')
+        self.assertEqual(protocol.extended_packet('timer', 0), b'GL_HAC,timer,0')
+        with self.assertRaises(ValueError):
+            protocol.extended_packet('timer', 1441)
+
+    async def test_close_cancels_pending_slider(self):
+        await self.extended()
+        self.client.queue_parameter('brightness', 100)
+        self.client.close()
+        self.assertFalse(self.client._pending_parameters)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -31,11 +31,23 @@
       },
       "previous": {
         "name": "Previous preset"
+      },
+      "restart": {
+        "name": "Restart lamp"
       }
     },
     "sensor": {
       "current_preset": {
         "name": "Current preset"
+      },
+      "diag_version": {
+        "name": "Firmware extension version"
+      },
+      "diag_rssi": {
+        "name": "Wi-Fi signal"
+      },
+      "diag_uptime": {
+        "name": "Uptime"
       }
     },
     "select": {
@@ -58,8 +70,11 @@
       "hue": {
         "name": "Hue (0–255)"
       },
-      "temperature": {
-        "name": "Weather temperature"
+      "brightness": {
+        "name": "Brightness"
+      },
+      "off_timer": {
+        "name": "Off timer (0 cancels)"
       }
     },
     "switch": {
@@ -67,9 +82,9 @@
         "name": "Auto rotation"
       }
     },
-    "text": {
-      "message": {
-        "name": "Display message"
+    "light": {
+      "effect_color": {
+        "name": "Effect color"
       }
     }
   },

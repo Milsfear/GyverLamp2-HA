@@ -1,8 +1,8 @@
-# GyverLamp2 for Home Assistant — v0.2.2 (beta)
+# GyverLamp2 for Home Assistant — v0.2.3 (beta)
 
 ![GyverLamp2](custom_components/gyverlamp2/brand/icon.png)
 
-Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. The original 0.1.0 was verified on a real lamp; this update has not yet been run on Home Assistant or ESP8266 hardware.
+Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible with GyverLamp v1 or FieryLedLamp. No cloud or MQTT. Versions 0.1.0 and 0.2.2 were verified on a real lamp, including USB installation, browser OTA and extended controls. The 0.2.3 changes require hardware and live Home Assistant validation.
 
 ## Features and protocol modes
 
@@ -15,7 +15,9 @@ Unofficial local UDP integration for AlexGyver GyverLamp2 v0.23b. Not compatible
 | Actual logical power and app/button synchronization | No | No | Yes |
 | Effect speed, scale, hue | No | No | Yes |
 | Automatic rotation switch | No | No | Yes |
-| Weather temperature and scrolling text | No | No | Yes |
+| Brightness, speed, scale, hue sliders | No | No | Yes |
+| Firmware version, Wi-Fi RSSI, uptime, off timer, restart | No | No | 0.2.3 firmware |
+| Native HS color picker (Color effect only) | No | No | 0.2.3 firmware |
 
 Stock mode remains the default. In Slave mode the lamp must already have the Slave role in the original app; the integration does not change it. The original firmware only applies the standalone brightness command to slaves. Brightness is the global setting, not a measured LED output; per-preset brightness, power limiting and sensor modes may affect output. Stock power/brightness are optimistic and are not synchronized after physical button/app changes. Do not select Extended until the optional firmware patch is installed and tested.
 
@@ -33,44 +35,30 @@ Alternatively copy **only** `custom_components/gyverlamp2/` from this repository
 
 ## Optional extended firmware (experimental)
 
-Keep the original sketch, settings and a working firmware backup. The extension modifies a **copy** of the original v0.23b Arduino project, not the Home Assistant directory. It preserves the original application protocol and adds a separate LAN-only UDP namespace. The original firmware has no standalone safe speed/scale/hue command or state telemetry; its full configuration packets are not used by this integration, to avoid overwriting the lamp configuration. The original weather effect is an empty case; the extension supplies a temperature display.
+Keep the original sketch, settings and a working firmware backup. The extension modifies a **copy** of the original v0.23b Arduino project, not the Home Assistant directory. It preserves the original application protocol and adds a separate LAN-only UDP namespace. The original firmware has no standalone safe speed/scale/hue command or state telemetry; its full configuration packets are not used by this integration, to avoid overwriting the lamp configuration. Weather and text experiments have been retired; the original mobile app remains supported.
 
 1. Copy your working Arduino sketch directory (including all tabs and libraries) into a separate parent directory, keeping the sketch folder name `GyverLamp2`.
 2. From the repository root, run `python firmware/apply_patch.py "D:\path\GyverLamp2"` (Windows may use `py` instead of `python`). The script checks the version and anchors before modifying anything and saves a sibling backup. It inserts the extension and authenticated Web OTA tabs, a private per-device credential header, and the required hooks. It does not change your pins, LED count, sensor definitions or firmware EEPROM layout.
 3. Compile the patched sketch in Arduino IDE before uploading. For a sealed lamp, see the one-time Wi-Fi migration below. Keep your known-working board/core/library settings and current limit. The extension has not been compiled with ESP8266 Arduino core in this environment. If compiling fails, do not flash; restore the original sketch. To preserve settings, do not select All Flash Contents for this upgrade (same firmware data layout).
 4. After flashing, test the original app and touch button first. The app's upstream OTA button is deliberately disabled in the extended build; use local Web OTA for updates. Then set the HA integration's protocol mode to Extended with heartbeat monitoring enabled. Extended entities become available only after valid extension telemetry is received. If it is not received, revert to Stock and restore the original firmware if necessary.
 
-Extended mode reports logical power, including active dawn, and global brightness plus active preset values. Speed, scale and hue are 0–255 settings of the active preset; they only affect modes that use those parameters. Hue is not a universal RGB override. Weather displays integer temperature in Celsius in effect 11. Temperature is volatile and must be resent after reboot; no weather service is contacted by the lamp. The text control accepts 1–48 ASCII letters/digits and punctuation (` .:+!?/_-`), displayed uppercase once when the matrix is on, then returns to the original effect. It does not support Cyrillic, emoji or Unicode. The message field is the last command, not display confirmation.
+Extended mode reports logical power, including active dawn, and global brightness plus active preset values. Speed, scale and hue are 0–255 settings of the active preset; they only affect modes that use those parameters. Hue is not a universal RGB override. The 0.2.3 integration has a separate brightness slider (1–100%), speed, scale and hue sliders (0–255). Slider changes are coalesced per control and sent after one second without new input, subject to the 650 ms UDP rate limit. Preset-specific commands are discarded if the active preset changes before sending. Values come from firmware telemetry; the global brightness setting can still be limited by per-preset brightness, sensor modes or current limiting.
 
-Example HA automation for temperature (replace the entity IDs with those from your installation; choose a preset that uses the Weather effect). Use a weather entity that reports Celsius:
+Firmware 0.2.3 adds a second diagnostic packet, firmware version, RSSI and uptime, a restart button and a local off timer (0 cancels, 1–1440 minutes, lamp must be on; timer is volatile). A separate HS light entity is available only in the original Color effect (effect 2). Hue and saturation map to that preset's color and scale; this does not change all effects into solid color. The two display experiments (weather temperature and text) are removed from the integration; the old protocol's temperature field is reserved and set to 999 in the new firmware.
 
-```yaml
-alias: GyverLamp2 weather temperature
-triggers:
-  - trigger: time_pattern
-    minutes: "/5"
-  - trigger: homeassistant
-    event: start
-  - trigger: state
-    entity_id: binary_sensor.gyverlamp2_connectivity
-    to: "on"
-conditions:
-  - condition: template
-    value_template: >-
-      {{ is_number(state_attr('weather.forecast_home_assistant', 'temperature'))
-         and state_attr('weather.forecast_home_assistant', 'temperature_unit') == '°C'
-         and -80 <= (state_attr('weather.forecast_home_assistant', 'temperature') | float) <= 80
-         and states('number.gyverlamp2_weather_temperature') != 'unavailable' }}
-actions:
-  - action: number.set_value
-    target:
-      entity_id: number.gyverlamp2_weather_temperature
-    data:
-      value: "{{ state_attr('weather.forecast_home_assistant', 'temperature') | float | round(0) | int }}"
-mode: single
+Configuration and preset changes from the HA extension are saved by the original EEPROM mechanism after 15 seconds of inactivity. The data layout, GL_VERSION, EE_KEY, current limiting and pin configuration are unchanged. Wait at least 20 seconds after the last edit before unplugging or installing firmware. Restart from HA saves current settings before resetting the ESP.
+
+### Upgrade an existing 0.2.2 patched sketch
+
+From the repository root, run:
+
+```powershell
+py firmware/upgrade_extension.py "D:\path\GyverLamp2"
 ```
 
-## Web OTA (0.2.2, experimental)
+This checks the required hooks, backs up the old two extension tabs and replaces only those tabs. It retains the private `ha_ota_config.h`, local hardware settings and original firmware files. Do not run `apply_patch.py` again on a patched sketch. Keep your working 0.2.2 binary as a rollback option. Compile with the same Arduino board, flash layout and libraries; export the sketch binary and upload it using the existing authenticated Web OTA page. Verify the page version and diagnostics after reboot. The HA integration's sliders work with the old extended firmware; new diagnostics, color and timer need the 0.2.3 extension. 
+
+## Web OTA (0.2.2 and newer)
 
 The stock firmware downloads a fixed HTTP URL, not a browser-uploaded binary. The patch replaces the unused port-80 WiFiServer with the ESP8266 core's authenticated HTTP update server. After installing the patched sketch, browse to the lamp's LAN IP and /update, sign in as admin with the randomly generated password in the sketch's local ha_ota_config.h, and choose the **firmware** form (never filesystem). Keep this header for subsequent builds; never commit it or the private compiled binary. The server handles requests only in connected station mode. HTTP is not encrypted: use only a trusted LAN and never expose the port to the internet. Original app control, touch input, GL_VERSION, EE_KEY and the config structs remain unchanged; the app's original upstream update command is disabled.
 
@@ -91,17 +79,17 @@ For troubleshooting a failed migration, restart the helper with the same argumen
 
 6. Subsequent builds: reuse your patched sketch and private header, export the compiled sketch binary with the original flash layout, and upload via /update directly. No temporary DNS server is needed again. Recheck the app and HA after every update.
 
-EEPROM preservation is expected when the exact flash layout and data structures remain unchanged, not guaranteed. Neither this patch nor the browser updater has been tested on physical ESP8266 hardware by the project yet.
+EEPROM preservation is expected when the exact flash layout and data structures remain unchanged, not guaranteed. USB installation and browser OTA were verified with 0.2.2. The stock DNS migration transferred the binary but did not install it in that test; use USB for the initial installation if necessary. The 0.2.3 build must be tested separately.
 
 ## Protocol notes and limitations
 
 - Heartbeat `GL_ONL0` means preset 1. It is not proof of illumination. Offline timeout: 15 seconds. Stock command rate is limited to one every 650 ms. UDP delivery is not guaranteed. Stock next/previous requires the lamp to be on; preset selection uses verified sequential moves and needs the actual preset count and disabled auto-rotation. Direct original preset command is intentionally avoided because of its interaction with clock fallback. Stock power commands may cancel active timers instead of changing power.
-- Optional extension reports `GL_HA,1,power,preset,count,brightness,speed,scale,hue,rotation,temp` (one-based preset; 999 means missing temperature). Commands use `GL_HAC,<field>,<value>`. The original firmware ignores this namespace. Source IP filtering is not authentication. Do not expose UDP externally; keep the lamp on a trusted LAN.
+- Optional extension reports `GL_HA,1,power,preset,count,brightness,speed,scale,hue,rotation,temp` (one-based preset; 999 means missing temperature). Firmware 0.2.3 additionally sends `GL_DIAG,1,version,rssi,uptime_seconds,preset,effect,timer_minutes`. Commands use `GL_HAC,<field>,<value>`. The original firmware ignores this namespace. Source IP filtering is not authentication. Do not expose UDP externally; keep the lamp on a trusted LAN.
 - Do not use the stock slave brightness mode if the lamp is a Master. An actual Master in the same group may override settings. The stock brightness command has no feedback.
 - No MQTT, no full weather forecast, no RGB picker, no automatic acquisition of app preset labels. Names are user-maintained. No automatic firmware flashing or OTA from this integration.
 
 ## Development and testing
 
-`python -m unittest discover -s tests -v` — protocol, UDP loopback and patch-anchor tests using synthetic sketch fragments. Python syntax checked. Optional firmware must still be compiled and tested on ESP8266. HA integration must still be tested in a live HA instance.
+`python -m unittest discover -s tests -v` — protocol, UDP loopback and patch-anchor tests using synthetic sketch fragments. The suite includes slider debounce, preset-change cancellation, diagnostic parsing, and upgrade preservation tests. Compile and validate each firmware build on ESP8266; validate entity behavior in a live HA instance.
 
 Upstream: https://github.com/AlexGyver/GyverLamp2 (firmware/GyverLamp2: parsing.ino, 0_func.ino, effects.ino, presetManager.ino, data.h). This repository only includes the independently written Home Assistant integration and optional extension/patch tool, not the upstream firmware. Not affiliated with AlexGyver or HACS.

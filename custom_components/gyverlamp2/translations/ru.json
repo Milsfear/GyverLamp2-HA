@@ -31,11 +31,23 @@
       },
       "previous": {
         "name": "Предыдущий пресет"
+      },
+      "restart": {
+        "name": "Перезагрузка лампы"
       }
     },
     "sensor": {
       "current_preset": {
         "name": "Текущий пресет"
+      },
+      "diag_version": {
+        "name": "Версия расширенной прошивки"
+      },
+      "diag_rssi": {
+        "name": "Сигнал Wi-Fi"
+      },
+      "diag_uptime": {
+        "name": "Время работы"
       }
     },
     "select": {
@@ -58,8 +70,11 @@
       "hue": {
         "name": "Оттенок (0–255)"
       },
-      "temperature": {
-        "name": "Температура для погоды"
+      "brightness": {
+        "name": "Яркость"
+      },
+      "off_timer": {
+        "name": "Таймер выключения (0 — отмена)"
       }
     },
     "switch": {
@@ -67,9 +82,9 @@
         "name": "Автосмена"
       }
     },
-    "text": {
-      "message": {
-        "name": "Сообщение на матрице"
+    "light": {
+      "effect_color": {
+        "name": "Цвет эффекта"
       }
     }
   },

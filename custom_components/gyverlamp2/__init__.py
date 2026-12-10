@@ -3,11 +3,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 
 from .client import LampClient
-from .const import CONF_MONITOR, CONF_MODE, MODE_STOCK, settings
+from .const import CONF_MONITOR, CONF_MODE, MODE_STOCK, DOMAIN, settings
 
-PLATFORMS = [Platform.LIGHT, Platform.BUTTON, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.NUMBER, Platform.SWITCH, Platform.TEXT]
+PLATFORMS = [Platform.LIGHT, Platform.BUTTON, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.NUMBER, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -23,6 +24,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except BaseException:
         client.close()
         raise
+    # Remove the two retired experimental entities, scoped to this config entry.
+    registry = er.async_get(hass)
+    for platform, suffix in (("number", "temperature"), ("text", "message")):
+        entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{suffix}")
+        if entity_id:
+            registry.async_remove(entity_id)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
